@@ -4,7 +4,6 @@ import time
 import os
 import urllib.request
 import urllib.parse
-import json
 
 try:
     from groq import Groq
@@ -54,18 +53,19 @@ def get_answer(prompt):
             api_key = None
 
     if api_key and Groq:
-        try:
-            client = Groq(api_key=api_key.strip())
-            res = client.chat.completions.create(
-                model="llama-3.1-8b-instant",
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=500,
-                temperature=0.3
-            )
-            text = res.choices[0].message.content
-            return text.replace(r'\[', '$$').replace(r'\]', '$$').replace(r'\(', '$').replace(r'\)', '$')
-        except Exception:
-            pass
+        for model_id in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "gemma2-9b-it"]:
+            try:
+                client = Groq(api_key=api_key.strip())
+                res = client.chat.completions.create(
+                    model=model_id,
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=500,
+                    temperature=0.3
+                )
+                text = res.choices[0].message.content
+                return text.replace(r'\[', '$$').replace(r'\]', '$$').replace(r'\(', '$').replace(r'\)', '$')
+            except Exception:
+                continue
 
     url = "https://pollinations.ai" + urllib.parse.quote(prompt)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -118,8 +118,7 @@ with tab1:
             with st.spinner("Solving step-by-step..."):
                 try:
                     prompt = f"You are a Zambian ECZ {subject} teacher. Give a concise, accurate {mode}. Show formula, steps, and units. Never mention being an AI.\nQuestion: {question}"
-                    answer = get_answer(prompt)
-                    st.markdown(answer)
+                    st.markdown(get_answer(prompt))
                     elapsed = round(time.time() - start_time, 2)
                     st.caption(f"⚡ Solved in **{elapsed} seconds** | ZedTutor by Nelson Simazingo")
                 except Exception as e:
@@ -176,3 +175,37 @@ with tab2:
                     expr = sp.sympify(expr_in)
                     if op == "Differentiate (dy/dx)":
                         exact_result, problem_desc = sp.diff(expr, x), f"Differentiate {expr_in}"
+                        latex_eq = f"\\frac{{d}}{{dx}}\\left({sp.latex(expr)}\\right) = {sp.latex(exact_result)}"
+                    else:
+                        exact_result, problem_desc = sp.integrate(expr, x), f"Integrate {expr_in}"
+                        latex_eq = f"\\int \\left({sp.latex(expr)}\\right) dx = {sp.latex(exact_result)} + c"
+                elif topic == "Trigonometry":
+                    expr = sp.sympify(expr_in)
+                    exact_result = sp.trigsimp(expr) if op == "Simplify Trig Expression" else sp.solve(expr, x)
+                    problem_desc = f"{op}: {expr_in}"
+                    latex_eq = f"{sp.latex(expr)} \\rightarrow {sp.latex(exact_result)}"
+                elif topic == "Matrices (2x2)":
+                    M = sp.Matrix([[sp.sympify(v.strip()) for v in m_row1.split(",")], [sp.sympify(v.strip()) for v in m_row2.split(",")]])
+                    exact_result = M.det() if op == "Determinant" else M.inv()
+                    problem_desc = f"Find {op} of {M.tolist()}"
+                    latex_eq = f"\\text{{{op}}} = {sp.latex(exact_result)}"
+
+                st.success("✅ **SymPy Verified Answer:**")
+                st.latex(latex_eq)
+                prompt = f"ECZ Math teacher: show brief step-by-step working for {problem_desc}. Final answer: {exact_result}."
+                st.markdown(get_answer(prompt))
+                elapsed = round(time.time() - start_time, 2)
+                st.caption(f"⚡ Solved in **{elapsed} seconds** | ZedTutor by Nelson Simazingo")
+            except Exception as e:
+                st.error(f"⚠️ Check input syntax: {e}")
+
+with tab3:
+    st.subheader("About ZedTutor")
+    st.markdown("**ZedTutor** was created by **Nelson Simazingo** to help Zambian secondary school pupils solve Mathematics, Science, and Humanities questions step-by-step according to the ECZ syllabus.")
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Creator", "Nelson Simazingo", "Zambia")
+    m2.metric("Subjects Supported", "12 ECZ Subjects", "Math, Sciences & Humanities")
+    m3.metric("Math Accuracy", "100% Verified", "Symbolic Engine")
+
+st.markdown("---")
+st.markdown("<center><strong>ZedTutor</strong> — Created by <strong>Nelson Simazingo</strong></center>", unsafe_allow_html=True)
